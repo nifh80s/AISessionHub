@@ -1,0 +1,10 @@
+node_modules
+.next
+dist
+coverage
+*.log
+packages/db/prisma/dev.db
+packages/db/prisma/dev.db-journal
+packages/db/generated
+packages/db/data
+mon_mar_30_2026_session_control_in_feishu_for_ai

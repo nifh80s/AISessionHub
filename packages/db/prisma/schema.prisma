@@ -1,0 +1,200 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+enum SessionStatus {
+  idle
+  running
+  waiting
+  error
+  done
+}
+
+enum WorkspaceType {
+  repo
+  directory
+  mono_slice
+  virtual
+}
+
+enum WorkspaceRole {
+  active
+  context
+}
+
+enum WorkspaceStatus {
+  ready
+  indexing
+  unavailable
+}
+
+enum MessageRole {
+  user
+  assistant
+  system
+  tool
+}
+
+enum CommandStatus {
+  sent
+  acknowledged
+  completed
+  failed
+}
+
+model User {
+  id          String    @id
+  login       String    @unique
+  displayName String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  sessions    Session[]
+}
+
+model Session {
+  id                String             @id
+  title             String
+  source            String
+  clientName        String?
+  status            SessionStatus      @default(idle)
+  currentTask       String?
+  progress          Float?
+  focus             Boolean            @default(false)
+  focusSummary      String?
+  waitingFor        String?
+  controller        String?
+  activeWorkspaceId String?
+  ownerId           String?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  lastActivityAt    DateTime           @default(now())
+  owner             User?              @relation(fields: [ownerId], references: [id], onDelete: SetNull)
+  activeWorkspace   Workspace?         @relation("ActiveWorkspace", fields: [activeWorkspaceId], references: [id], onDelete: SetNull)
+  linkedWorkspaces  SessionWorkspace[]
+  messages          Message[]
+  contexts          Context[]
+  events            Event[]
+  commands          Command[]
+
+  @@index([status, lastActivityAt])
+}
+
+model Workspace {
+  id             String             @id
+  type           WorkspaceType
+  displayName    String
+  rootPath       String?
+  repoOwner      String?
+  repoName       String?
+  branch         String?
+  commitSha      String?
+  status         WorkspaceStatus    @default(ready)
+  metadataJson   Json?
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+  lastAccessedAt DateTime?
+  lastActivityAt DateTime?
+  activeFor      Session[]          @relation("ActiveWorkspace")
+  sessionLinks   SessionWorkspace[]
+  contexts       Context[]
+  files          File[]
+  events         Event[]
+
+  @@index([rootPath])
+}
+
+model SessionWorkspace {
+  sessionId   String
+  workspaceId String
+  role        WorkspaceRole
+  rank        Int           @default(0)
+  session     Session       @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  workspace   Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@id([sessionId, workspaceId])
+  @@index([workspaceId, role])
+}
+
+model Message {
+  id           String      @id
+  sessionId    String
+  role         MessageRole
+  content      String
+  contentType  String      @default("text/plain")
+  metadataJson Json?
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+  session      Session     @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId, createdAt])
+}
+
+model Context {
+  id              String     @id
+  sessionId       String
+  workspaceId     String?
+  currentFilePath String?
+  currentSymbol   String?
+  lineStart       Int?
+  lineEnd         Int?
+  snippet         String?
+  diffText        String?
+  metadataJson    Json?
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+  session         Session    @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  workspace       Workspace? @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
+
+  @@index([sessionId, updatedAt])
+}
+
+model File {
+  id             String    @id
+  workspaceId    String
+  path           String
+  isDirectory    Boolean   @default(false)
+  language       String?
+  sizeBytes      Int?
+  checksum       String?
+  contentText    String?
+  lastModifiedAt DateTime?
+  updatedAt      DateTime  @updatedAt
+  workspace      Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, path])
+}
+
+model Event {
+  id          String     @id
+  sessionId   String?
+  workspaceId String?
+  eventType   String
+  payloadJson Json
+  createdAt   DateTime   @default(now())
+  session     Session?   @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  workspace   Workspace? @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([createdAt])
+  @@index([sessionId, createdAt])
+}
+
+model Command {
+  id             String        @id
+  sessionId      String
+  command        String
+  argsJson       Json?
+  status         CommandStatus @default(sent)
+  resultText     String?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  acknowledgedAt DateTime?
+  completedAt    DateTime?
+  session        Session       @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId, createdAt])
+}
